@@ -16,7 +16,6 @@ import {
   stopRecorder,
 } from "./skill-recorder.mjs";
 import { openBlankTerminal } from "./terminal-launch.mjs";
-import { startUpdater, registerUpdaterIpc } from "./updater.mjs";
 import {
   buildDiagnosticsReport,
   diagnosticsFileName,
@@ -31,6 +30,7 @@ import { packageUrlFromCommandLine, packageUrlFromDeepLink } from "./package-lin
 import { windowChromeOptions } from "./window-chrome.mjs";
 import { defaultSaveName, withSavableFile } from "./save-file.mjs";
 import { desktopViewerPermissionAllowed } from "./desktop-viewer-permissions.mjs";
+import { resolveDevIsolation } from "./dev-isolation.mjs";
 import {
   ensureManagedComposioCredentials,
   managedComposioAccess,
@@ -89,7 +89,17 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 // resolve to ::1 and paint a black window
 const DEV_URL = process.env.ELECTRON_START_URL ?? "http://127.0.0.1:5199";
 const DEFAULT_COMPOSIO_BROKER_URL = "https://openmausbot-composio.milindsoni201.workers.dev";
-let SERVER_PORT = 8799;
+// This runs before the single-instance lock and before any credential/config
+// reader. The disposable launcher is the only caller that sets this opt-in
+// profile; ordinary development and packaged apps retain their old paths.
+const devIsolation = resolveDevIsolation(process.env, { isPackaged: app.isPackaged });
+if (devIsolation.enabled) {
+  app.setPath("userData", devIsolation.profile);
+  app.setPath("sessionData", devIsolation.sessionData);
+  app.setPath("logs", devIsolation.logs);
+  app.setName("OpenMausBot DEV");
+}
+let SERVER_PORT = devIsolation.serverPort;
 const APP_ICON = path.join(__dirname, "resources/app-icon.png");
 let desktopViewerWindow = null;
 let desktopViewerOwner = null;
@@ -1537,6 +1547,7 @@ function createWindow() {
     show: !waitsForSkinSync,
     icon: APP_ICON,
     backgroundColor: "#070707",
+    ...(devIsolation.enabled ? { title: "OpenMausBot DEV" } : {}),
     autoHideMenuBar: process.platform !== "darwin",
     ...windowChromeOptions(process.platform),
     webPreferences: {
@@ -1602,6 +1613,27 @@ function createWindow() {
     switchEnvironment(LOCAL_ID);
   });
   win.webContents.on("did-finish-load", () => deliverPackageInstall(win));
+
+  // The disposable launcher consumes this secret-free marker from its own log
+  // to prove that the visible development renderer loaded through Vite and its
+  // /api proxy reached the fixture. It is unavailable in ordinary development
+  // and packaged applications.
+  if (devIsolation.enabled) {
+    win.webContents.once("did-finish-load", async () => {
+      try {
+        const result = await win.webContents.executeJavaScript(`
+          (async () => {
+            const response = await fetch("/api/health");
+            const health = response.ok ? await response.json() : null;
+            return { location: window.location.href, status: response.status, app: health?.app ?? null };
+          })()
+        `);
+        console.log(`[dev-fixture] renderer-ready ${JSON.stringify(result)}`);
+      } catch (error) {
+        console.error(`[dev-fixture] renderer-failed ${error?.message ?? error}`);
+      }
+    });
+  }
 
   // Native context menu for text inputs — without this, right-click does
   // nothing in the Electron window (no Cut/Copy/Paste/Select All).
@@ -2198,7 +2230,6 @@ app.whenReady().then(async () => {
   }
   registerCuaIpc();
   androidDevice.registerIpc(ipcMain);
-  registerUpdaterIpc();
   // Start the CUA daemon before the window so the harness can pick up the
   // connection descriptor on first render. Never blocks window creation on
   // failure — computer use degrades to "unavailable", the rest still works.
@@ -2228,7 +2259,7 @@ app.whenReady().then(async () => {
     void startDesktopCompanion({ waitForHosted: false, remember: false });
   }
   environmentsState = readEnvironments();
-  const win = createWindow();
+  createWindow();
   // Reconcile incomplete setup and resume interrupted sign-out only after the
   // local app is usable. This background network work never gates LAN pairing
   // or the first window.
@@ -2255,9 +2286,8 @@ app.whenReady().then(async () => {
       return credentials;
     }).finally(syncManagedComposioCredentials);
   }
-  // in-app auto-update (packaged only) — checks GitHub releases, downloads on
-  // the user's click, installs on "Restart to update"
-  startUpdater(win);
+  // This fork is updated from source and rebuilt by its owners. Do not wire
+  // an upstream release feed or self-updater into the packaged application.
   refreshApplicationMenu();
   app.on("activate", () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();
