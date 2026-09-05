@@ -9,8 +9,9 @@ const installerInclude = readFileSync(
 
 test("the Windows installer repairs existing shortcuts without recreating deleted ones", () => {
   assert.match(installerInclude, /\$\{If\} \$\{FileExists\} "\$newStartMenuLink"/);
+  assert.match(installerInclude, /Delete "\$newStartMenuLink"/);
   assert.match(installerInclude, /CreateShortCut "\$newStartMenuLink" "\$appExe"/);
   assert.match(installerInclude, /\$\{If\} \$\{FileExists\} "\$newDesktopLink"/);
+  assert.match(installerInclude, /Delete "\$newDesktopLink"/);
   assert.match(installerInclude, /CreateShortCut "\$newDesktopLink" "\$appExe"/);
-  assert.doesNotMatch(installerInclude, /Delete "\$new(?:StartMenu|Desktop)Link"/);
 });
