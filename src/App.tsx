@@ -20,6 +20,7 @@ import { LocalVmWorkspace } from "@/components/LocalVmWorkspace";
 import { BrowserWorkspace } from "@/components/BrowserWorkspace";
 import { SkillRecorderPage } from "@/components/SkillRecorderPage";
 import { TeamMapPage } from "@/components/TeamMapPage";
+import { CeilPreviewPanel, CeilProjectRail, CeilShell } from "@/components/CeilShell";
 import { heldComputerControlBotIds } from "@/lib/computer-control";
 import { skillRecorderEnabled } from "@/lib/feature-flags";
 import { setLocale } from "@/lib/i18n";
@@ -220,81 +221,95 @@ function Shell() {
     <div className="flex h-full flex-col">
       {/* fixed-position popup, bottom-left — outside the layout flow */}
       <UpdateBanner />
-      <div className="relative flex min-h-0 flex-1">
-      {!calendarFocus && <button
-        type="button"
-        ref={menuButtonRef}
-        aria-label="Open bot list"
-        aria-expanded={drawerOpen}
-        onClick={() => setDrawerOpen(true)}
-        className="absolute left-3 top-3 z-30 rounded-md p-1.5 text-ink-secondary hover:bg-raised hover:text-ink md:hidden"
-      >
-        <Menu size={18} />
-      </button>}
-      {drawerOpen && !calendarFocus && (
-        <div
-          aria-hidden
-          onMouseDown={(e) => e.target === e.currentTarget && setDrawerOpen(false)}
-          className="absolute inset-0 z-30 bg-black/50 md:hidden"
-        />
-      )}
-      {!calendarFocus && <Sidebar
-        open={drawerOpen}
-        onClose={() => {
-          setDrawerOpen(false);
-          menuButtonRef.current?.focus();
-        }}
-      />}
-      {state.activeView === "team-map" ? (
-        <TeamMapPage />
-      ) : state.activeView === "routines" ? (
-        <RoutinesPage onBack={closeCalendar} onOpenRoom={openCalendarRoom} />
-      ) : state.activeView === "skill-recorder" ? (
-        <SkillRecorderPage />
-      ) : browserWorkspaceBotId && bot && bot.id === browserWorkspaceBotId ? (
-        <BrowserWorkspace bot={bot} onClose={closeBrowserWorkspace} />
-      ) : localVmWorkspaceBotId ? (
-        <LocalVmWorkspace
-          primaryBotId={localVmWorkspaceBotId}
-          overlayOpen={nativeViewOverlayOpen}
-          onClose={() => setLocalVmWorkspaceBotId(null)}
-          onOpenComputer={openComputerFromWorkspace}
-        />
-      ) : noEngines ? (
-        <NoEngines />
-      ) : group ? (
-        <GroupView key={group.id} group={group} />
-      ) : bot ? (
-        <ChatView bot={bot} />
-      ) : (
-        <main className="flex h-full min-w-0 flex-1 flex-col items-center justify-center gap-3 bg-app text-ink-secondary">
-          <Loader2 size={20} className="animate-spin" />
-          <div className="text-[14px]">
-            {state.connected ? "No bots yet" : "Connecting to the bot server…"}
+      <CeilShell
+        focusMode={calendarFocus}
+        projectRail={(
+          <CeilProjectRail
+            onOpenTeam={() => dispatch({ type: "showTeamMap" })}
+            onOpenSettings={() => dispatch({ type: "toggleAppSettings" })}
+          />
+        )}
+        agentPanel={!calendarFocus ? (
+          <Sidebar
+            open={drawerOpen}
+            onClose={() => {
+              setDrawerOpen(false);
+              menuButtonRef.current?.focus();
+            }}
+          />
+        ) : undefined}
+        preview={<CeilPreviewPanel agents={state.bots.filter((candidate) => !candidate.hidden)} />}
+        workspace={(
+          <div className="relative flex h-full min-h-0 flex-1">
+            {!calendarFocus && <button
+              type="button"
+              ref={menuButtonRef}
+              aria-label="Open bot list"
+              aria-expanded={drawerOpen}
+              onClick={() => setDrawerOpen(true)}
+              className="absolute left-3 top-3 z-30 rounded-md p-1.5 text-ink-secondary hover:bg-raised hover:text-ink md:hidden"
+            >
+              <Menu size={18} />
+            </button>}
+            {drawerOpen && !calendarFocus && (
+              <div
+                aria-hidden
+                onMouseDown={(e) => e.target === e.currentTarget && setDrawerOpen(false)}
+                className="absolute inset-0 z-30 bg-black/50 md:hidden"
+              />
+            )}
+            {state.activeView === "team-map" ? (
+              <TeamMapPage />
+            ) : state.activeView === "routines" ? (
+              <RoutinesPage onBack={closeCalendar} onOpenRoom={openCalendarRoom} />
+            ) : state.activeView === "skill-recorder" ? (
+              <SkillRecorderPage />
+            ) : browserWorkspaceBotId && bot && bot.id === browserWorkspaceBotId ? (
+              <BrowserWorkspace bot={bot} onClose={closeBrowserWorkspace} />
+            ) : localVmWorkspaceBotId ? (
+              <LocalVmWorkspace
+                primaryBotId={localVmWorkspaceBotId}
+                overlayOpen={nativeViewOverlayOpen}
+                onClose={() => setLocalVmWorkspaceBotId(null)}
+                onOpenComputer={openComputerFromWorkspace}
+              />
+            ) : noEngines ? (
+              <NoEngines />
+            ) : group ? (
+              <GroupView key={group.id} group={group} />
+            ) : bot ? (
+              <ChatView bot={bot} />
+            ) : (
+              <main className="flex h-full min-w-0 flex-1 flex-col items-center justify-center gap-3 bg-app text-ink-secondary">
+                <Loader2 size={20} className="animate-spin" />
+                <div className="text-[14px]">
+                  {state.connected ? "No bots yet" : "Connecting to the bot server…"}
+                </div>
+                {!state.connected && (
+                  <div className="text-[12px]">
+                    Start it with <code className="rounded bg-raised px-1.5 py-0.5">pnpm dev:server</code>
+                  </div>
+                )}
+              </main>
+            )}
+            {state.settingsOpen && bot && <SettingsPanel bot={bot} />}
+            {state.computerOpen && bot && (
+              <ComputerPanel
+                key={bot.id}
+                bot={bot}
+                onOpenVmWorkspace={openLocalVmWorkspace}
+                onExpandBrowser={openBrowserWorkspace}
+              />
+            )}
+            {state.inspectorOpen && bot && <InspectorPanel bot={bot} />}
           </div>
-          {!state.connected && (
-            <div className="text-[12px]">
-              Start it with <code className="rounded bg-raised px-1.5 py-0.5">pnpm dev:server</code>
-            </div>
-          )}
-        </main>
-      )}
-      {state.settingsOpen && bot && <SettingsPanel bot={bot} />}
-      {state.computerOpen && bot && (
-        <ComputerPanel
-          key={bot.id}
-          bot={bot}
-          onOpenVmWorkspace={openLocalVmWorkspace}
-          onExpandBrowser={openBrowserWorkspace}
-        />
-      )}
-      {state.inspectorOpen && bot && <InspectorPanel bot={bot} />}
+        )}
+      />
       {state.appSettingsOpen && <SettingsModal />}
       {state.pluginsOpen && <PluginsPanel />}
       {/* mounted after the modals: same z-50 tier, so DOM order keeps the
           palette on top when one of them is open underneath */}
       <CommandPalette onOpenChange={setPaletteOpen} />
-      </div>
     </div>
   );
 }

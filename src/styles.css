@@ -512,6 +512,14 @@ body {
   30% { opacity: 1; }
   60% { opacity: 0.25; }
 }
+@keyframes ceil-stop-whip {
+  from { transform: rotate(-80deg) scale(0.72); opacity: 0.5; }
+  to { transform: rotate(0deg) scale(1); opacity: 1; }
+}
+.ceil-stop-icon {
+  transform-origin: center;
+  animation: ceil-stop-whip 0.42s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
 .thinking-shimmer {
   background: linear-gradient(90deg, var(--color-ink-secondary) 40%, var(--color-ink) 50%, var(--color-ink-secondary) 60%);
   background-size: 200% 100%;
@@ -524,6 +532,7 @@ body {
   .animate-status-pulse { animation: none; opacity: 0.6; }
   .thinking-shimmer { background: none; color: var(--color-ink-secondary); }
   .turn-mascot-in, .turn-mascot-out, .turn-answer { animation: none; }
+  .ceil-stop-icon { animation: none; }
   /* The drawer still moves, it just arrives instantly. */
   aside { transition: none; }
 }
@@ -1042,4 +1051,292 @@ button:disabled.bg-danger {
   background-color: var(--color-raised-hover);
   color: var(--color-ink-secondary);
   opacity: 1;
+}
+
+/* Ceil application shell. This first rebrand slice keeps the existing
+   product logic and introduces the detached four-surface composition. */
+.ceil-shell {
+  --color-app: #151618;
+  --color-panel: #151618;
+  --color-raised: #1e1f23;
+  --color-raised-hover: #232428;
+  --color-card: #1b1c1f;
+  --color-inset: #111214;
+  --color-control: #1e1f23;
+  --color-hairline: #27282e;
+  --color-ink: #e9eaee;
+  --color-ink-secondary: #9aa2ad;
+  --color-accent: #ff5e1e;
+  --color-accent-border: #ff7b45;
+  --color-accent-text: #ff8a57;
+  --color-focus: #ff8a57;
+  --color-accent-ink: #17100c;
+  --color-bubble-user: #222328;
+  --color-success: #38d591;
+  --color-danger: #ff6977;
+  --color-warning: #ffb14a;
+  --color-scrollbar: #34363d;
+
+  display: grid;
+  grid-template-columns: 72px 234px minmax(360px, 1fr) 336px;
+  gap: 10px;
+  height: 100%;
+  min-width: 0;
+  padding: 10px;
+  overflow: hidden;
+  background: var(--color-app);
+  color: var(--color-ink);
+}
+
+.ceil-shell--focus {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.ceil-shell__surface {
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  border: 1px solid var(--color-hairline);
+  border-radius: 13px;
+  background: var(--color-panel);
+}
+
+.ceil-shell__projects {
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.015);
+}
+
+.ceil-shell__agents > aside {
+  width: 100%;
+  border-right: 0;
+  background: transparent;
+}
+
+.ceil-shell__chat {
+  position: relative;
+  display: flex;
+}
+
+.ceil-shell__chat > div,
+.ceil-shell__chat main {
+  background: transparent;
+}
+
+.ceil-project-mark {
+  display: grid;
+  width: 42px;
+  height: 42px;
+  place-items: center;
+  border: 1px solid rgb(255 255 255 / 0.08);
+  border-radius: 12px;
+  color: white;
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.16);
+}
+
+.ceil-project-mark.is-current {
+  outline: 1px solid #687180;
+  outline-offset: 2px;
+}
+
+.ceil-project-mark--violet { background: #7548e8; }
+.ceil-project-mark--orange { background: #ff681f; }
+.ceil-project-mark--green { background: #22b85f; }
+.ceil-project-mark--blue { background: #3476ee; }
+
+.ceil-project-mark--add {
+  border-style: dashed;
+  border-color: #343741;
+  background: transparent;
+  color: var(--color-ink-secondary);
+  box-shadow: none;
+}
+
+.ceil-rail-button {
+  display: grid;
+  width: 38px;
+  height: 38px;
+  place-items: center;
+  border-radius: 10px;
+  color: var(--color-ink-secondary);
+  transition: color 140ms ease, background-color 140ms ease;
+}
+
+.ceil-rail-button:hover {
+  background: var(--color-raised);
+  color: var(--color-ink);
+}
+
+.ceil-rail-button:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 1px;
+}
+
+.ceil-preview-home {
+  display: flex;
+  height: 100%;
+  flex-direction: column;
+  gap: 22px;
+  overflow-y: auto;
+  padding: 34px 26px 24px;
+}
+
+.ceil-preview-home header h2 {
+  max-width: 28ch;
+  margin-top: 9px;
+  color: var(--color-ink);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.55;
+}
+
+.ceil-preview-home header p:last-child {
+  max-width: 32ch;
+  margin-top: 5px;
+  color: var(--color-ink-secondary);
+  font-size: 12px;
+  line-height: 1.55;
+}
+
+.ceil-eyebrow {
+  color: #737c8c;
+  font-family: ui-monospace, "SFMono-Regular", Consolas, monospace;
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 0.24em;
+  text-transform: uppercase;
+}
+
+.ceil-preview-agents {
+  display: flex;
+  min-height: 34px;
+  align-items: center;
+  gap: 7px;
+  margin-top: 10px;
+}
+
+.ceil-preview-agent {
+  display: grid;
+  width: 34px;
+  height: 34px;
+  place-items: center;
+  border: 1px solid #25272e;
+  border-radius: 10px;
+  background: hsl(calc(24 + var(--ceil-agent-index) * 49) 58% 32%);
+  color: #f6f6f7;
+  font-size: 11px;
+  font-weight: 650;
+}
+
+.ceil-preview-empty {
+  color: var(--color-ink-secondary);
+  font-size: 11px;
+  line-height: 1.45;
+}
+
+.ceil-preview-divider {
+  height: 1px;
+  flex: 0 0 auto;
+  background: var(--color-hairline);
+}
+
+.ceil-preview-tools {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.ceil-preview-tool {
+  display: grid;
+  grid-template-columns: 30px minmax(0, 1fr) auto;
+  min-height: 54px;
+  align-items: center;
+  gap: 9px;
+  padding: 8px 10px;
+  border: 1px solid #202228;
+  border-radius: 11px;
+  background: #131416;
+}
+
+.ceil-preview-tool__icon {
+  display: grid;
+  width: 30px;
+  height: 30px;
+  place-items: center;
+  border: 1px solid #292b32;
+  border-radius: 9px;
+  color: var(--color-ink-secondary);
+}
+
+.ceil-preview-tool strong,
+.ceil-preview-tool small {
+  display: block;
+}
+
+.ceil-preview-tool strong {
+  color: var(--color-ink);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.ceil-preview-tool small {
+  overflow: hidden;
+  margin-top: 2px;
+  color: #747d8c;
+  font-family: ui-monospace, "SFMono-Regular", Consolas, monospace;
+  font-size: 9px;
+  letter-spacing: 0.02em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ceil-preview-tool__chevron {
+  color: #59616f;
+  font-size: 18px;
+}
+
+@media (max-width: 1051px) {
+  .ceil-shell:not(.ceil-shell--focus) {
+    grid-template-columns: 72px minmax(214px, 250px) minmax(340px, 1fr);
+  }
+
+  .ceil-shell__preview {
+    display: none;
+  }
+}
+
+@media (max-width: 820px) {
+  .ceil-shell,
+  .ceil-shell:not(.ceil-shell--focus) {
+    display: block;
+    padding: 0;
+  }
+
+  .ceil-shell__projects,
+  .ceil-shell__preview {
+    display: none;
+  }
+
+  .ceil-shell__agents {
+    position: absolute;
+    z-index: 40;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    width: min(320px, calc(100vw - 36px));
+    overflow: visible;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    pointer-events: none;
+  }
+
+  .ceil-shell__agents > aside {
+    pointer-events: auto;
+    box-shadow: 20px 0 44px rgb(0 0 0 / 0.28);
+  }
+
+  .ceil-shell__chat {
+    height: 100%;
+    border: 0;
+    border-radius: 0;
+  }
 }

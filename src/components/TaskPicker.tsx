@@ -72,6 +72,7 @@ function ConversationTaskPicker({
   onSwitch,
   onRename,
   onDelete,
+  variant = "compact",
 }: {
   threadId: string;
   tasks: PickerTask[];
@@ -80,6 +81,7 @@ function ConversationTaskPicker({
   onSwitch: (threadId: string) => void;
   onRename: (threadId: string, title: string) => void;
   onDelete: (threadId: string) => void;
+  variant?: "compact" | "ceil";
 }) {
   const [open, setOpen] = useState(false);
   const [renaming, setRenaming] = useState<string | null>(null);
@@ -166,7 +168,7 @@ function ConversationTaskPicker({
 
   // a bot that has only ever done one thing doesn't need a switcher yet —
   // just the button that gives it a second context
-  if (tasks.length <= 1) {
+  if (tasks.length <= 1 && variant === "compact") {
     return (
       <button
         type="button"
@@ -201,13 +203,41 @@ function ConversationTaskPicker({
   const currentLabel = u ? formatTaskTokens(u.input + u.output) : null;
   const switchTitle =
     u && currentLabel
-      ? `Switch task · ${currentLabel} (${u.input.toLocaleString()} in · ${u.output.toLocaleString()} out)`
-      : "Switch task";
+      ? `${variant === "ceil" ? "Switch session" : "Switch task"} · ${currentLabel} (${u.input.toLocaleString()} in · ${u.output.toLocaleString()} out)`
+      : variant === "ceil" ? "Switch session" : "Switch task";
   const visible = filterTasks(tasks, query);
   const looking = query.trim();
 
   return (
-    <div className="relative" ref={ref}>
+    <div className={cn("relative", variant === "ceil" && "flex items-center gap-0.5")} ref={ref}>
+      {variant === "ceil" && (
+        <>
+          <button
+            type="button"
+            onClick={onNew}
+            disabled={busy}
+            aria-label="New session"
+            title={busy ? "Let this turn finish first" : "New session"}
+            className="flex size-8 shrink-0 items-center justify-center rounded-lg text-ink-secondary hover:bg-raised hover:text-ink disabled:opacity-40"
+          >
+            <Plus size={14} />
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              if (!current) return;
+              setOpen(true);
+              startRename(current);
+            }}
+            disabled={busy || !current}
+            aria-label="Rename current session"
+            title={busy ? "Let this turn finish first" : "Rename current session"}
+            className="flex size-8 shrink-0 items-center justify-center rounded-lg text-ink-secondary hover:bg-raised hover:text-ink disabled:opacity-40"
+          >
+            <Pencil size={13} />
+          </button>
+        </>
+      )}
       <button
         type="button"
         onClick={() => {
@@ -216,19 +246,33 @@ function ConversationTaskPicker({
         }}
         title={switchTitle}
         className={cn(
-          "flex max-w-[220px] items-center gap-1.5 rounded-full border border-hairline/40 px-2.5 py-1 text-[12.5px] text-ink-secondary hover:bg-raised hover:text-ink",
-          COMPACT_BUBBLE,
+          "flex max-w-[220px] items-center gap-1.5 border text-[12.5px] text-ink-secondary hover:bg-raised hover:text-ink",
+          variant === "ceil"
+            ? "ml-1 max-w-[220px] rounded-lg border-hairline px-2.5 py-1.5 max-[600px]:max-w-[120px]"
+            : cn("rounded-full border-hairline/40 px-2.5 py-1", COMPACT_BUBBLE),
         )}
       >
-        <span className="truncate @max-4xl/chathead:hidden">{current?.title ?? "Task"}</span>
+        {variant === "ceil" && (
+          <ChevronDown size={12} className={cn("shrink-0 transition-transform", open && "rotate-180")} />
+        )}
+        <span className={cn("truncate", variant === "compact" && "@max-4xl/chathead:hidden")}>
+          {current?.title ?? (variant === "ceil" ? "New session" : "Task")}
+        </span>
         {/* folded: just the count in the bubble — the title rides the tooltip */}
-        <span className="shrink-0 tabular-nums opacity-60 @max-4xl/chathead:opacity-100">{tasks.length}</span>
-        <ChevronDown size={12} className="shrink-0 @max-4xl/chathead:hidden" />
+        {variant === "compact" && (
+          <>
+            <span className="shrink-0 tabular-nums opacity-60 @max-4xl/chathead:opacity-100">{tasks.length}</span>
+            <ChevronDown size={12} className="shrink-0 @max-4xl/chathead:hidden" />
+          </>
+        )}
       </button>
 
       {open && (
-        <div className="absolute right-0 top-full z-40 mt-1 w-[300px] overflow-hidden rounded-xl border border-hairline/50 bg-card py-1 shadow-2xl shadow-black/50">
-          <div className="px-2 pb-1 pt-1.5">
+        <div className={cn(
+          "absolute right-0 top-full z-40 mt-1 overflow-hidden rounded-xl border border-hairline/50 bg-card py-1 shadow-2xl shadow-black/50",
+          variant === "ceil" ? "w-[236px]" : "w-[300px]",
+        )}>
+          {(variant === "compact" || tasks.length > 8) && <div className="px-2 pb-1 pt-1.5">
             <div className="flex items-center gap-2 rounded-lg border border-hairline/40 bg-inset px-2.5 py-1.5 focus-within:border-accent/60">
               <Search size={13} className="shrink-0 text-ink-secondary" />
               <input
@@ -258,8 +302,12 @@ function ConversationTaskPicker({
                 className="w-full bg-transparent text-[12.5px] text-ink placeholder:text-ink-secondary focus:outline-none"
               />
             </div>
-          </div>
-          <div className="max-h-[320px] overflow-y-auto" role="group" aria-label={looking ? `${visible.length} matching tasks` : "Tasks"}>
+          </div>}
+          <div
+            className="max-h-[320px] overflow-y-auto"
+            role="group"
+            aria-label={looking ? `${visible.length} matching ${variant === "ceil" ? "sessions" : "tasks"}` : variant === "ceil" ? "Sessions" : "Tasks"}
+          >
             {visible.length === 0 ? (
               <div className="px-3 py-6 text-center text-[13px] text-ink-secondary">
                 Nothing matches “{looking}”
@@ -277,7 +325,7 @@ function ConversationTaskPicker({
                       autoFocus
                       value={draft}
                       maxLength={80}
-                      aria-label="Rename task"
+                      aria-label={variant === "ceil" ? "Rename session" : "Rename task"}
                       onFocus={(e) => e.currentTarget.select()}
                       onChange={(e) => setDraft(e.target.value)}
                       onClick={(e) => e.stopPropagation()}
@@ -330,7 +378,7 @@ function ConversationTaskPicker({
                       type="button"
                       onClick={() => startRename(task)}
                       aria-label={`Rename ${task.title}`}
-                      title="Rename this task"
+                      title={variant === "ceil" ? "Rename this session" : "Rename this task"}
                       className="rounded p-1 text-ink-secondary opacity-0 hover:bg-raised hover:text-ink focus-visible:opacity-100 group-hover:opacity-100"
                     >
                       <Pencil size={13} />
@@ -340,8 +388,8 @@ function ConversationTaskPicker({
                     type="button"
                     onClick={() => onDelete(task.threadId)}
                     disabled={busy && active}
-                    aria-label="Delete task"
-                    title="Delete this task and its conversation"
+                    aria-label={variant === "ceil" ? "Delete session" : "Delete task"}
+                    title={variant === "ceil" ? "Delete this session and its conversation" : "Delete this task and its conversation"}
                     className="rounded p-1 text-ink-secondary opacity-0 hover:bg-raised hover:text-danger group-hover:opacity-100 disabled:opacity-20"
                   >
                     <Trash2 size={13} />
@@ -359,7 +407,7 @@ function ConversationTaskPicker({
             disabled={busy}
             className="mt-1 flex w-full items-center gap-2 border-t border-hairline/40 px-3 py-2 text-left text-[13px] text-ink hover:bg-raised/50 disabled:opacity-40"
           >
-            <Plus size={13} className="text-ink-secondary" /> New task
+            <Plus size={13} className="text-ink-secondary" /> {variant === "ceil" ? "New session" : "New task"}
           </button>
         </div>
       )}
@@ -367,7 +415,7 @@ function ConversationTaskPicker({
   );
 }
 
-export function TaskPicker({ bot }: { bot: Bot }) {
+export function TaskPicker({ bot, variant = "compact" }: { bot: Bot; variant?: "compact" | "ceil" }) {
   const { dispatch } = useStore();
   return (
     <ConversationTaskPicker
@@ -378,6 +426,7 @@ export function TaskPicker({ bot }: { bot: Bot }) {
       onSwitch={(threadId) => dispatch({ type: "switchTask", botId: bot.id, threadId })}
       onRename={(threadId, title) => dispatch({ type: "renameTask", botId: bot.id, threadId, title })}
       onDelete={(threadId) => dispatch({ type: "deleteTask", botId: bot.id, threadId })}
+      variant={variant}
     />
   );
 }

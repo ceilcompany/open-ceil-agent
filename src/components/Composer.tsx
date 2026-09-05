@@ -1,6 +1,6 @@
 import { track } from "@/lib/analytics";
 import { useCallback, useEffect, useMemo, useRef, useState, type SetStateAction } from "react";
-import { ArrowUp, BookOpen, Check, Clock, Hand, Mic, Paperclip, ShieldCheck, Square, Target, Users, X } from "lucide-react";
+import { ArrowUp, BookOpen, Check, ChevronDown, Clock, Folder, Hand, Mic, Plus, ShieldCheck, Square, Target, Users, X, Zap } from "lucide-react";
 import { useStore, visibleMessages, type Bot, type Group, type Message } from "@/state/store";
 import { cn } from "@/lib/cn";
 import {
@@ -46,6 +46,8 @@ import {
   composerCanSteerQueuedMessages,
 } from "./ComposerQueuedMessages";
 import { skillRecorderEnabled } from "@/lib/feature-flags";
+import { formatTokens } from "@/lib/usage";
+import { ModelPicker } from "./ModelPicker";
 import {
   composerSlashTrigger,
   goalTextFromComposer,
@@ -116,10 +118,10 @@ function PermissionModeSelector({ bot, onSetAuto }: { bot: Bot; onSetAuto: (auto
         aria-expanded={open}
         aria-label={on ? "Auto mode" : "Ask for approval"}
         onClick={() => setOpen((current) => !current)}
-        className="flex h-8 items-center gap-1.5 whitespace-nowrap rounded-full border border-hairline/20 bg-transparent px-3 text-[13px] text-ink-secondary hover:bg-raised hover:text-ink"
+        className="flex h-7 items-center gap-1.5 whitespace-nowrap rounded-lg border border-hairline bg-transparent px-2.5 text-[11.5px] text-ink-secondary hover:bg-raised hover:text-ink"
       >
         {on ? <ShieldCheck size={14} className="opacity-70" /> : <Hand size={14} className="opacity-70" />}
-        {on ? "Auto" : "Ask"}
+        {on ? "Auto-allow" : "Ask"}
       </button>
 
       {open && (
@@ -175,6 +177,121 @@ function PermissionModeSelector({ bot, onSetAuto }: { bot: Bot; onSetAuto: (auto
           </div>
         </div>
       )}
+    </div>
+  );
+}
+
+function EffortSelector({ bot }: { bot: Bot }) {
+  const { state, dispatch } = useStore();
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  const levels = state.instances.find(
+    (instance) => instance.instanceId === bot.modelSelection.instanceId,
+  )?.capabilities?.effortLevels ?? [];
+  const current = bot.modelSelection.effort;
+  const label = current ? current.charAt(0).toUpperCase() + current.slice(1) : "Default";
+
+  useEffect(() => {
+    if (!open) return;
+    const onPointerDown = (event: MouseEvent) => {
+      if (!ref.current?.contains(event.target as Node)) setOpen(false);
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setOpen(false);
+    };
+    document.addEventListener("mousedown", onPointerDown);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [open]);
+
+  return (
+    <div ref={ref} className="relative">
+      <button
+        type="button"
+        disabled={levels.length === 0}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        aria-label={`Thinking level: ${label}`}
+        onClick={() => setOpen((value) => !value)}
+        className="flex items-center gap-1.5 rounded-lg px-2 py-1 text-[11px] font-medium text-ink-secondary hover:bg-raised hover:text-ink disabled:cursor-default"
+        title={levels.length ? "Thinking level" : "This model does not expose thinking levels"}
+      >
+        <Zap size={12} className="text-accent" />
+        <span className="lowercase">{label}</span>
+      </button>
+      {open && levels.length > 0 && (
+        <div
+          role="menu"
+          aria-label="Thinking level"
+          className="absolute bottom-full right-0 z-40 mb-2 min-w-36 rounded-xl border border-hairline bg-raised p-1 shadow-2xl shadow-black/50"
+        >
+          {[undefined, ...levels].map((level) => {
+            const active = current === level;
+            const option = level ? level.charAt(0).toUpperCase() + level.slice(1) : "Default";
+            return (
+              <button
+                key={level ?? "default"}
+                type="button"
+                role="menuitemradio"
+                aria-checked={active}
+                onClick={() => {
+                  dispatch({
+                    type: "setModel",
+                    botId: bot.id,
+                    selection: { ...bot.modelSelection, effort: level },
+                  });
+                  setOpen(false);
+                }}
+                className={cn(
+                  "flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-[12.5px] hover:bg-raised-hover",
+                  active ? "text-accent" : "text-ink",
+                )}
+              >
+                {option}
+                {active && <Check size={13} />}
+              </button>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function ComposerStatus({ bot }: { bot: Bot }) {
+  const { state, dispatch } = useStore();
+  const task = bot.tasks?.find((candidate) => candidate.threadId === bot.threadId);
+  const folder = task?.cwd === undefined ? bot.cwd : (task.cwd ?? undefined);
+  const folderName = folder?.replace(/[\\/]+$/, "").split(/[\\/]/).pop() || "No project folder";
+  const contextWindow = state.instances
+    .find((instance) => instance.instanceId === bot.modelSelection.instanceId)
+    ?.models.options.find((model) => model.id === bot.modelSelection.model)
+    ?.contextWindow;
+  const contextLabel = contextWindow ? `${formatTokens(contextWindow)} tokens` : "— tokens";
+
+  return (
+    <div className="pointer-events-auto -mx-3 mt-2 flex min-h-8 items-center gap-3 border-t border-hairline/50 px-3 py-1.5 font-mono text-[10.5px] text-ink-secondary">
+      <button
+        type="button"
+        onClick={() => dispatch({ type: "toggleSettings", open: true })}
+        className="flex min-w-0 items-center gap-1.5 rounded px-1 py-0.5 hover:bg-raised hover:text-ink"
+        title={folder ? `Working folder: ${folder}` : "Choose a project folder in the agent profile"}
+      >
+        <Folder size={11} />
+        <span className="max-w-48 truncate max-[420px]:max-w-24">{folderName}</span>
+      </button>
+      <div
+        className="ml-auto flex shrink-0 items-center gap-2"
+        title={contextWindow ? `Model context window: ${contextWindow.toLocaleString()} tokens` : "Context limit is not reported by this engine"}
+      >
+        <span className="h-1 w-14 overflow-hidden rounded-full bg-raised" aria-hidden>
+          <span className="block h-full w-0 rounded-full bg-accent" />
+        </span>
+        <span><span className="text-accent">—%</span> · {contextLabel}</span>
+      </div>
     </div>
   );
 }
@@ -641,9 +758,9 @@ export function Composer({
   };
 
   return (
-    <div className="pointer-events-none relative px-5 pb-3">
-      {/* No fill or hairline on this wrapper — those were the black frame
-          in the pill's top corners. The dock overlays the transcript. */}
+    <div className="pointer-events-none relative border-t border-hairline/50 bg-panel px-3 pt-2">
+      {/* The dock is measured by the transcript so its extra control and
+          status rows never cover the latest message. */}
       {speechError && (
         <div className="pointer-events-auto mb-2 w-full rounded-lg border border-warning/30 bg-warning/10 px-3 py-2 text-[12px] text-warning">
           {speechError}
@@ -795,15 +912,74 @@ export function Composer({
             else if (bot) dispatch({ type: "cancelQueued", botId: bot.id, queueId });
           }}
         />
+        {!locked && (
+          <div className="pointer-events-auto mb-2 flex min-w-0 items-center gap-1.5 overflow-x-auto px-0.5 [scrollbar-width:none]">
+            <button
+              type="button"
+              onClick={() => fileInput.current?.click()}
+              aria-label="Attach a file"
+              title="Attach a file"
+              className="flex size-7 shrink-0 items-center justify-center rounded-lg text-ink-secondary hover:bg-raised hover:text-ink"
+            >
+              <Plus size={14} />
+            </button>
+            {bot && (
+              <ModelPicker
+                bot={bot}
+                responsiveCompact={false}
+                placement="above"
+                className="shrink-0"
+              />
+            )}
+            {autoBot && <PermissionModeSelector bot={autoBot} onSetAuto={setAuto} />}
+            <button
+              type="button"
+              disabled
+              aria-label="Automatic routing unavailable"
+              title="Automatic routing — coming soon"
+              className="flex shrink-0 items-center gap-1.5 rounded-lg border border-hairline bg-transparent px-2.5 py-1 text-[11.5px] font-medium text-ink-secondary"
+            >
+              Auto <ChevronDown size={11} />
+            </button>
+            {group && !group.dm && (
+              <button
+                type="button"
+                aria-pressed={effectiveChannelMode === "goal"}
+                aria-label="Finish together"
+                title="Finish together — the team keeps working until the goal is complete"
+                onClick={() => {
+                  markDraftEdited(draftId);
+                  if (typedGoalText !== null) {
+                    const nextCaret = Math.max(0, caret - (text.length - typedGoalText.length));
+                    editText(typedGoalText);
+                    setCaret(nextCaret);
+                    setChannelMode("chat");
+                    requestAnimationFrame(() => {
+                      inputRef.current?.focus();
+                      inputRef.current?.setSelectionRange(nextCaret, nextCaret);
+                    });
+                    return;
+                  }
+                  setChannelMode((current) => current === "goal" ? "chat" : "goal");
+                }}
+                className={cn(
+                  "flex h-7 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border px-2.5 text-[11.5px] transition-colors",
+                  effectiveChannelMode === "goal"
+                    ? "border-accent/35 bg-accent/10 text-accent"
+                    : "border-hairline bg-transparent text-ink-secondary hover:bg-raised hover:text-ink",
+                )}
+              >
+                <Target size={13} aria-hidden="true" />
+                {effectiveChannelMode === "goal" ? "/goal" : "Goal"}
+              </button>
+            )}
+            <span className="min-w-2 flex-1" />
+            {bot && <EffortSelector bot={bot} />}
+          </div>
+        )}
         <div className="relative">
-          {/* App-ground from the pill midline down, full-bleed. Bubbles may
-              tuck into the top half of the radius; they must not show below
-              center — including the corner pockets around the paperclip. */}
-          <div
-            aria-hidden
-            className="absolute -left-5 -right-5 top-1/2 h-[50vh] bg-app"
-          />
-        <div className="relative z-[1] flex items-end gap-1 rounded-3xl bg-raised px-2 py-1.5">
+          {/* Input stays visually quiet beneath the control strip. */}
+        <div className="relative z-[1] flex items-end gap-1 rounded-xl border border-hairline bg-panel px-3 py-2.5 focus-within:border-[#2e3340]">
           <input
             ref={fileInput}
             type="file"
@@ -815,52 +991,6 @@ export function Composer({
               e.target.value = "";
             }}
           />
-          {!locked && (
-            <div className="flex items-center gap-1">
-              <button
-                type="button"
-                onClick={() => fileInput.current?.click()}
-                aria-label="Attach a file"
-                title="Attach a file"
-                className="flex size-8 shrink-0 items-center justify-center rounded-full text-ink-secondary hover:bg-control hover:text-ink"
-              >
-                <Paperclip size={17} />
-              </button>
-              {group && !group.dm && (
-                <button
-                  type="button"
-                  aria-pressed={effectiveChannelMode === "goal"}
-                  aria-label="Finish together"
-                  title="Finish together — the team keeps working until the goal is complete"
-                  onClick={() => {
-                    markDraftEdited(draftId);
-                    if (typedGoalText !== null) {
-                      const nextCaret = Math.max(0, caret - (text.length - typedGoalText.length));
-                      editText(typedGoalText);
-                      setCaret(nextCaret);
-                      setChannelMode("chat");
-                      requestAnimationFrame(() => {
-                        inputRef.current?.focus();
-                        inputRef.current?.setSelectionRange(nextCaret, nextCaret);
-                      });
-                      return;
-                    }
-                    setChannelMode((current) => current === "goal" ? "chat" : "goal");
-                  }}
-                  className={cn(
-                    "flex h-8 items-center gap-1.5 whitespace-nowrap rounded-full border px-3 text-[13px] transition-colors",
-                    effectiveChannelMode === "goal"
-                      ? "border-accent/35 bg-accent/10 text-accent"
-                      : "border-hairline/20 bg-transparent text-ink-secondary hover:bg-raised hover:text-ink",
-                  )}
-                >
-                  <Target size={14} aria-hidden="true" />
-                  {effectiveChannelMode === "goal" ? "/goal" : "Goal"}
-                </button>
-              )}
-              {autoBot && <PermissionModeSelector bot={autoBot} onSetAuto={setAuto} />}
-            </div>
-          )}
           <textarea
           ref={inputRef}
           rows={1}
@@ -984,7 +1114,7 @@ export function Composer({
                   ? channelMode === "goal"
                     ? `Describe what ${group.name} should finish together`
                     : `Message ${group.name} — ${groupComposerHint(group, members ?? [])}`
-                  : `Message ${bot?.name ?? ""}`
+                  : "Ask for anything"
           }
           aria-label={`Message ${group ? group.name : (bot?.name ?? "")}`}
             className="max-h-[9rem] min-h-6 min-w-0 flex-1 resize-none overflow-y-auto self-center bg-transparent px-1 py-1 text-[15px] leading-6 text-ink placeholder:text-ink-secondary focus:outline-none"
@@ -999,7 +1129,7 @@ export function Composer({
             className="flex size-8 shrink-0 items-center justify-center rounded-full text-ink-secondary hover:bg-raised hover:text-ink"
             title="Stop"
           >
-            <Square size={14} className="fill-current" />
+            <Square size={14} className="ceil-stop-icon fill-current" />
           </button>
         )}
         {!locked && !busy && !hasContent && capabilities.dictation.available && (
@@ -1036,10 +1166,10 @@ export function Composer({
                     : "Send"
             }
             className={cn(
-              "flex size-8 shrink-0 items-center justify-center rounded-full text-white",
+              "flex size-8 shrink-0 items-center justify-center rounded-full",
               busy && !canSteer
                   ? "bg-raised text-ink-secondary hover:bg-raised-hover"
-                  : "bg-accent hover:brightness-110",
+                  : "bg-transparent text-ink-secondary hover:bg-accent/10 hover:text-accent",
             )}
           >
             {busy && !canSteer ? <Clock size={15} /> : <ArrowUp size={17} />}
@@ -1049,6 +1179,7 @@ export function Composer({
         </div>
         </div>
       </div>
+      {bot && <ComposerStatus bot={bot} />}
       <div className="pointer-events-auto">
       <LocalComputerAutoWarning
         open={autoWarn}

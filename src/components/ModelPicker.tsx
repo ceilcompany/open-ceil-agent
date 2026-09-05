@@ -108,6 +108,8 @@ export function ModelPicker({
   className,
   contained = false,
   label,
+  responsiveCompact = true,
+  placement = "below",
 }: {
   bot: Bot;
   className?: string;
@@ -115,6 +117,10 @@ export function ModelPicker({
    * narrow parent (the Agent profile sidebar). */
   contained?: boolean;
   label?: ReactNode;
+  /** Header triggers collapse to an icon at narrow widths; composer triggers
+   * keep their label because the row can scroll instead. */
+  responsiveCompact?: boolean;
+  placement?: "above" | "below";
 }) {
   const { state, dispatch, refreshInstances, refreshModels: refreshInstanceModels } = useStore();
   const [open, setOpen] = useState(false);
@@ -263,11 +269,14 @@ export function ModelPicker({
       aria-expanded={open}
       aria-haspopup="dialog"
       className={cn(
-        "flex items-center gap-1.5 rounded-full border border-hairline/40 bg-control/60 py-1 pl-2 pr-2.5 text-[13px] text-ink hover:bg-raised-hover",
+        "flex items-center gap-1.5 border text-ink hover:bg-raised-hover",
+        placement === "above"
+          ? "h-7 rounded-lg border-hairline bg-transparent px-2 text-[11.5px]"
+          : "rounded-full border-hairline/40 bg-control/60 py-1 pl-2 pr-2.5 text-[13px]",
         // in a narrow chat header fold to a rounded square with just the
         // provider mark; the model name rides the tooltip (a bot with no
         // resolved engine keeps its label — the mark is what would hide it)
-        !contained && active && COMPACT_SQUARE,
+        !contained && responsiveCompact && active && COMPACT_SQUARE,
       )}
       title={
         active
@@ -278,7 +287,7 @@ export function ModelPicker({
       }
     >
       {active && <ProviderMark driverKind={active.driverKind} size={14} />}
-      <span className={cn("max-w-[160px] truncate", !contained && active && "@max-4xl/chathead:hidden")}>
+      <span className={cn("max-w-[160px] truncate", !contained && responsiveCompact && active && "@max-4xl/chathead:hidden")}>
         {modelLabel(active, selection.model)}
         {active && modelProvider(active, selection.model) && (
           <span className="text-ink-secondary"> · {modelProvider(active, selection.model)}</span>
@@ -289,7 +298,7 @@ export function ModelPicker({
         className={cn(
           "text-ink-secondary transition-transform",
           open && "rotate-180",
-          !contained && active && "@max-4xl/chathead:hidden",
+          !contained && responsiveCompact && active && "@max-4xl/chathead:hidden",
         )}
       />
     </button>
@@ -315,7 +324,10 @@ export function ModelPicker({
             "flex overflow-hidden rounded-2xl border border-hairline/50 bg-card",
             contained
               ? "relative mt-3 w-full max-h-[min(420px,50dvh)]"
-              : "absolute right-0 top-full z-30 mt-2 w-[380px] max-h-[min(480px,calc(100dvh-7rem))] shadow-2xl shadow-black/50",
+              : cn(
+                  "absolute z-30 w-[min(380px,calc(100vw-3rem))] max-h-[min(480px,calc(100dvh-7rem))] shadow-2xl shadow-black/50",
+                  placement === "above" ? "bottom-full left-0 mb-2" : "right-0 top-full mt-2",
+                ),
           )}
         >
           <div className="flex w-14 shrink-0 flex-col gap-1 overflow-y-auto border-r border-hairline/40 bg-panel p-2">
