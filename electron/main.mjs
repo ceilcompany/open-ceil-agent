@@ -31,6 +31,7 @@ import { windowChromeOptions } from "./window-chrome.mjs";
 import { defaultSaveName, withSavableFile } from "./save-file.mjs";
 import { desktopViewerPermissionAllowed } from "./desktop-viewer-permissions.mjs";
 import { resolveDevIsolation } from "./dev-isolation.mjs";
+import { resolveDesktopDataRoot } from "./data-root.mjs";
 import {
   ensureManagedComposioCredentials,
   managedComposioAccess,
@@ -99,6 +100,12 @@ if (devIsolation.enabled) {
   app.setPath("logs", devIsolation.logs);
   app.setName("OpenMausBot DEV");
 }
+const DATA_ROOT = resolveDesktopDataRoot({
+  env: process.env,
+  isPackaged: app.isPackaged,
+  runtimeHome: app.getPath("home"),
+  accountHome: os.userInfo().homedir,
+});
 let SERVER_PORT = devIsolation.serverPort;
 const APP_ICON = path.join(__dirname, "resources/app-icon.png");
 let desktopViewerWindow = null;
@@ -290,8 +297,7 @@ async function saveSecureCredentials(credentials) {
 }
 
 async function secureComposioConfig() {
-  const dataDir = process.env.OMB_DATA_DIR || path.join(app.getPath("home"), ".openmausbot");
-  const configPath = path.join(dataDir, "config.json");
+  const configPath = path.join(DATA_ROOT, "config.json");
   try {
     const config = JSON.parse(fs.readFileSync(configPath, "utf8"));
     if (!config?.composio || typeof config.composio !== "object") return;
@@ -332,8 +338,7 @@ async function secureComposioConfig() {
 // migrates plaintext left by older versions or direct development clients.
 // See workspace-credentials.mjs for the exact rules.
 async function secureWorkspaceConfig() {
-  const dataDir = process.env.OMB_DATA_DIR || path.join(app.getPath("home"), ".openmausbot");
-  const configPath = path.join(dataDir, "config.json");
+  const configPath = path.join(DATA_ROOT, "config.json");
   try {
     const config = JSON.parse(fs.readFileSync(configPath, "utf8"));
     const migrated = migrateWorkspaceCredentials(config, secureCredentials);
@@ -872,6 +877,7 @@ async function startServerOn(port) {
     OMB_RESOURCES_PATH: process.resourcesPath,
     OMB_SKILLS_DIR: path.join(process.resourcesPath, "skills"),
     OMB_PORT: String(port),
+    OMB_DATA_DIR: DATA_ROOT,
     // the server advertises this to remote clients so version skew is visible
     OMB_APP_VERSION: app.getVersion(),
     OMB_USER_DATA: app.getPath("userData"),
@@ -2012,7 +2018,9 @@ ipcMain.handle("skill-recorder:start", localOnly("skill-recorder:start", (event)
   return startRecorder(win);
 }));
 ipcMain.handle("skill-recorder:stop", localOnly("skill-recorder:stop", () => stopRecorder()));
-ipcMain.handle("skill-recorder:save", localOnly("skill-recorder:save", (_event, payload) => saveSkillRecording(payload)));
+ipcMain.handle("skill-recorder:save", localOnly("skill-recorder:save", (_event, payload) => saveSkillRecording(payload, {
+  dataRoot: DATA_ROOT,
+})));
 
 // ── companion sidecar ──────────────────────────────────────────────────
 // The renderer gets these five and nothing else: it can turn the companion
