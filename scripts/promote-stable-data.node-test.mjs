@@ -18,7 +18,18 @@ test("the stable-data promotion replaces the fleet, backs up the old store, and 
     for (const root of [source, target]) mkdirSync(join(root, "workspaces"), { recursive: true });
     mkdirSync(sourceUserData, { recursive: true });
     mkdirSync(targetUserData, { recursive: true });
-    writeFileSync(join(source, "bots.json"), JSON.stringify([{ bot: { id: "active" } }]));
+    const sourceWorkspace = join(source, "workspaces", "active");
+    const externalProject = join(scratch, "projects", "keep-me");
+    writeFileSync(join(source, "bots.json"), JSON.stringify([
+      {
+        bot: { id: "active" },
+        tasks: [
+          { cwd: sourceWorkspace },
+          { cwd: externalProject },
+        ],
+      },
+      { bot: { id: "active-peer" }, tasks: [] },
+    ]));
     writeFileSync(join(source, "groups.json"), "[]");
     writeFileSync(join(source, "messages.db"), "active-database");
     writeFileSync(join(source, "workspaces", "MEMORY.md"), "active memory");
@@ -45,8 +56,14 @@ test("the stable-data promotion replaces the fleet, backs up the old store, and 
     assert.equal(result.status, 0, result.stderr || result.stdout);
     const receipt = JSON.parse(result.stdout);
     assert.equal(receipt.ok, true);
-    assert.equal(receipt.bots, 1);
+    assert.equal(receipt.bots, 2);
+    assert.equal(receipt.remappedDataRootReferences, 1);
     assert.equal(readFileSync(join(target, "messages.db"), "utf8"), "active-database");
+    const promotedBots = JSON.parse(readFileSync(join(target, "bots.json"), "utf8"));
+    assert.equal(promotedBots[0].tasks[0].cwd, join(target, "workspaces", "active"));
+    assert.equal(promotedBots[0].tasks[1].cwd, externalProject);
+    const sourceBots = JSON.parse(readFileSync(join(source, "bots.json"), "utf8"));
+    assert.equal(sourceBots[0].tasks[0].cwd, sourceWorkspace);
     assert.equal(readFileSync(join(targetUserData, "credentials.bin"), "utf8"), "active-credentials");
     assert.equal(readFileSync(join(receipt.backup, "messages.db"), "utf8"), "old-database");
     assert.equal(
